@@ -127,7 +127,9 @@ exit(0);
 }
 sscanf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x,&esfera.centro.y, &jugador1.x1,&jugador1.y1,&jugador1.x2,&jugador1.y2, &jugador2.x1,&jugador2.y1,&jugador2.x2,&jugador2.y2, &puntos1, &puntos2);
 pdatos->esfera = esfera;
-pdatos->raqueta1=jugador1;
+//el bot tiene que mirar mi raqueta
+if (jugador==0) pdatos->raqueta1=jugador1;
+else pdatos->raqueta1=jugador2;
 if (pdatos->accion == 1)
 OnKeyboardDown('w',0,0);
 else if (pdatos->accion==-1)
@@ -196,6 +198,14 @@ if (conexion.Connect(ip, 12000) < 0) {
 }
 //lo primero que envio es mi nombre (100 bytes)
 conexion.Send(nombre, sizeof(nombre));
+//el servidor me dice que jugador soy (0 o 1)
+char ind[100] = {0};
+if (conexion.Receive(ind, sizeof(ind)) < 0) {
+printf("No se puede jugar, la partida esta llena\n");
+exit(1);
+}
+sscanf(ind, "%d", &jugador);
+printf("Eres el jugador %d\n", jugador+1);
 
 int fd = open(RUTA_MEMORIA, O_RDWR|O_CREAT|O_TRUNC, 0666);
 if (fd<0){

@@ -18,10 +18,24 @@
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+//pthread_create solo deja pasar un void*, asi que meto el mundo y el indice en un struct
+struct ArgsJugador {
+CMundoServidor* mundo;
+int indice;
+};
+
 void* hilo_comandos(void* d)
 {
+ArgsJugador* a=(ArgsJugador*) d;
+a->mundo->RecibeComandosJugador(a->indice);
+delete a;
+return NULL;
+}
+
+void* hilo_conexiones(void* d)
+{
 CMundoServidor* p=(CMundoServidor*) d;
-p->RecibeComandosJugador();
+p->GestionaConexiones();
 return NULL;
 }
 CMundoServidor::CMundoServidor()
@@ -32,7 +46,8 @@ CMundoServidor::CMundoServidor()
 CMundoServidor::~CMundoServidor()
 {
 close(fifo);
-conexion.Close();
+for (int i=0; i<(int)conexiones.size(); i++)
+conexiones[i].Close();
 servidor.Close();
 }
 
@@ -168,7 +183,10 @@ if(puntos1 >=3) exit(0);
 //envio las coordenadas al cliente
 char cad[200]={0};
 sprintf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x,esfera.centro.y, jugador1.x1,jugador1.y1,jugador1.x2,jugador1.y2,jugador2.x1,jugador2.y1,jugador2.x2,jugador2.y2, puntos1, puntos2);
-conexion.Send(cad, sizeof(cad));
+pthread_mutex_lock(&mutex);
+for (int i=0; i<(int)conexiones.size(); i++)
+conexiones[i].Send(cad, sizeof(cad));
+pthread_mutex_unlock(&mutex);
 }
 
 void CMundoServidor::OnKeyboardDown(unsigned char key, int x, int y)
@@ -185,21 +203,57 @@ void CMundoServidor::OnKeyboardDown(unsigned char key, int x, int y)
 	}
 }
 
-void CMundoServidor::RecibeComandosJugador()
+void CMundoServidor::RecibeComandosJugador(int indice)
 {
+//el jugador 0 mueve la raqueta 1 y el 1 la raqueta 2
+Raqueta* r = (indice==0) ? &jugador1 : &jugador2;
 while (1) {
-usleep(10);
 char cad[100];
-if (conexion.Receive(cad, sizeof(cad)) < 0) {
-	printf("El cliente se ha desconectado\n");
-	break;
+if (conexiones[indice].Receive(cad, sizeof(cad)) < 0) {
+printf("Se ha desconectado %s\n", nombres[indice].c_str());
+break;
 }
 unsigned char key;
 sscanf(cad,"%c",&key);
-if(key=='s')jugador1.velocidad.y=-4;
-if(key=='w')jugador1.velocidad.y=4;
-if(key=='l')jugador2.velocidad.y=-4;
-if(key=='o')jugador2.velocidad.y=4;
+if(key=='w' || key=='o') r->velocidad.y=4;
+if(key=='s' || key=='l') r->velocidad.y=-4;
+}
+}
+
+void CMundoServidor::GestionaConexiones()
+{
+while (1) {
+//se queda esperando aqui, pero solo este hilo
+Socket s = servidor.Accept();
+char nombre[100] = {0};
+if (s.Receive(nombre, sizeof(nombre)) < 0) {
+s.Close();
+continue;
+}
+//solo este hilo hace push_back, asi que el size() lo leo sin cerrojo
+int indice = conexiones.size();
+if (indice >= 2) {
+printf("Partida llena, se rechaza a %s\n", nombre);
+s.Close();
+continue;
+}
+//le digo al cliente que jugador es (0 o 1)
+char cad[100] = {0};
+sprintf(cad, "%d", indice);
+s.Send(cad, sizeof(cad));
+//OnTimer recorre los vectores a la vez, por eso el mutex
+pthread_mutex_lock(&mutex);
+conexiones.push_back(s);
+nombres.push_back(nombre);
+pthread_mutex_unlock(&mutex);
+printf("Jugador %d conectado: %s\n", indice+1, nombre);
+//un hilo para las teclas de este jugador
+ArgsJugador* a = new ArgsJugador;
+a->mundo = this;
+a->indice = indice;
+pthread_t th;
+pthread_create(&th, NULL, hilo_comandos, a);
+pthread_detach(th);
 }
 }
 void CMundoServidor::Init()
@@ -245,14 +299,9 @@ if (servidor.InitServer(ip, 12000) < 0) {
 	printf("No se puede iniciar el servidor\n");
 	exit(1);
 }
-//espera bloqueado a que se conecte un cliente
-conexion = servidor.Accept();
-//lo primero que envia el cliente es su nombre (100 bytes)
-char nombre[100]={0};
-if (conexion.Receive(nombre, sizeof(nombre)) < 0) {
-	printf("No se ha recibido el nombre del cliente\n");
-	exit(1);
-}
-printf("Se ha conectado el cliente: %s\n", nombre);
-pthread_create(&thid1, NULL, hilo_comandos, this);
+//los clientes se aceptan en otro hilo, asi el juego arranca sin esperar
+pthread_mutex_init(&mutex, NULL);
+conexiones.reserve(2);
+nombres.reserve(2);
+pthread_create(&thid1, NULL, hilo_conexiones, this);
 }

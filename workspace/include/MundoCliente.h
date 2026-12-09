@@ -38,6 +38,7 @@ public:
 	int puntos1;
 	int puntos2;
 Socket conexion;
+int jugador;
 DatosMemCompartida* pdatos;
 };
 
