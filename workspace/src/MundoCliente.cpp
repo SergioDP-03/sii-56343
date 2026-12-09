@@ -4,7 +4,7 @@
 #include <fstream>
 #include "MundoCliente.h"
 #include "glut.h"
-
+#include <signal.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -25,9 +25,7 @@ CMundoCliente::CMundoCliente()
 
 CMundoCliente::~CMundoCliente()
 {
-close(fifo_coord);
-close(fifo_teclas);
-unlink("/tmp/teclasFIFO");
+conexion.Close();
 }
 
 void CMundoCliente::InitGL()
@@ -123,7 +121,7 @@ void CMundoCliente::OnTimer(int value)
 {	
 //leo las coordenadas que manda el servidor
 char cad[200];
-if(read(fifo_coord, cad, sizeof(cad))<=0){
+if(conexion.Receive( cad, sizeof(cad))<0){
 printf("El servidor ha terminado\n");
 exit(0);
 }
@@ -138,9 +136,9 @@ OnKeyboardDown('s',0,0);
 
 void CMundoCliente::OnKeyboardDown(unsigned char key, int x, int y)
 {
-char cad[100];
+char cad[100]={0};
 sprintf(cad,"%c",key);
-write(fifo_teclas, cad, sizeof(cad));
+conexion.Send(cad, sizeof(cad));
 	switch(key)
 	{
 //	case 'a':jugador1.velocidad.x=-1;break;
@@ -155,6 +153,7 @@ write(fifo_teclas, cad, sizeof(cad));
 
 void CMundoCliente::Init()
 {
+signal(SIGPIPE, SIG_IGN);
 	Plano p;
 //pared inferior
 	p.x1=-7;p.y1=-5;
@@ -184,22 +183,20 @@ void CMundoCliente::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 
-//creo la tuberia de teclas antes de abrir la de coordenadas
-unlink("/tmp/teclasFIFO");
-if (mkfifo("/tmp/teclasFIFO",0600)<0){
-perror("No puede crearse el FIFO de teclas");
-exit(1);
+//pido el nombre del jugador
+char nombre[100] = {0};
+printf("Introduce tu nombre: ");
+fflush(stdout);
+scanf("%99s", nombre);
+//me conecto al servidor
+char ip[]="127.0.0.1";
+if (conexion.Connect(ip, 12000) < 0) {
+	printf("No se puede conectar con el servidor (lanza antes el servidor)\n");
+	exit(1);
 }
-fifo_coord=open("/tmp/coordenadasFIFO", O_RDONLY);
-if(fifo_coord<0){
-perror("No puede abrirse el FIFO de coordenadas (lanza antes el servidor)");
-exit(1);
-}
-fifo_teclas=open("/tmp/teclasFIFO", O_WRONLY);
-if(fifo_teclas<0){
-perror("No puede abrirse el FIFO de teclas");
-exit(1);
-}
+//lo primero que envio es mi nombre (100 bytes)
+conexion.Send(nombre, sizeof(nombre));
+
 int fd = open(RUTA_MEMORIA, O_RDWR|O_CREAT|O_TRUNC, 0666);
 if (fd<0){
 perror("No puede crearse el fichero de memoria");

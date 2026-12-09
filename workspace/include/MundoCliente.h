@@ -15,7 +15,7 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 #include "DatosMemCompartida.h"
-
+#include "Socket.h"
 class CMundoCliente  
 {
 public:
@@ -37,8 +37,7 @@ public:
 
 	int puntos1;
 	int puntos2;
-int fifo_coord;
-int fifo_teclas;
+Socket conexion;
 DatosMemCompartida* pdatos;
 };
 

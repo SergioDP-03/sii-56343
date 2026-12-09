@@ -15,7 +15,7 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 #include <pthread.h>
-
+#include "Socket.h"
 class CMundoServidor  
 {
 public:
@@ -39,8 +39,8 @@ void RecibeComandosJugador();
 	int puntos1;
 	int puntos2;
 int fifo;
-int fifo_coord;
-int fifo_teclas;
+Socket servidor;
+Socket conexion;
 pthread_t thid1;
 };
 

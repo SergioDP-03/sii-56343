@@ -4,7 +4,7 @@
 #include <fstream>
 #include "MundoServidor.h"
 #include "glut.h"
-
+#include<signal.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,9 +32,8 @@ CMundoServidor::CMundoServidor()
 CMundoServidor::~CMundoServidor()
 {
 close(fifo);
-close(fifo_coord);
-unlink("/tmp/coordenadasFIFO");
-close(fifo_teclas);
+conexion.Close();
+servidor.Close();
 }
 
 void CMundoServidor::InitGL()
@@ -167,9 +166,9 @@ write(fifo, cad, strlen(cad));
 if(puntos1 >=3) exit(0);
 	}
 //envio las coordenadas al cliente
-char cad[200];
+char cad[200]={0};
 sprintf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x,esfera.centro.y, jugador1.x1,jugador1.y1,jugador1.x2,jugador1.y2,jugador2.x1,jugador2.y1,jugador2.x2,jugador2.y2, puntos1, puntos2);
-write(fifo_coord, cad, sizeof(cad));
+conexion.Send(cad, sizeof(cad));
 }
 
 void CMundoServidor::OnKeyboardDown(unsigned char key, int x, int y)
@@ -191,7 +190,10 @@ void CMundoServidor::RecibeComandosJugador()
 while (1) {
 usleep(10);
 char cad[100];
-read(fifo_teclas, cad, sizeof(cad));
+if (conexion.Receive(cad, sizeof(cad)) < 0) {
+	printf("El cliente se ha desconectado\n");
+	break;
+}
 unsigned char key;
 sscanf(cad,"%c",&key);
 if(key=='s')jugador1.velocidad.y=-4;
@@ -202,6 +204,7 @@ if(key=='o')jugador2.velocidad.y=4;
 }
 void CMundoServidor::Init()
 {
+signal(SIGPIPE, SIG_IGN);
 	Plano p;
 //pared inferior
 	p.x1=-7;p.y1=-5;
@@ -236,22 +239,20 @@ if(fifo<0){
 perror("No puede abriste el FIFO");
 exit(1);
 }
-//tuberia de coordenadas (la crea el servidor)
-unlink("/tmp/coordenadasFIFO");
-if(mkfifo("/tmp/coordenadasFIFO", 0600)<0){
-perror("No puede crearse el FIFO de coordenadas");
-exit(1);
+//socket de escucha: todas las interfaces, puerto 12000
+char ip[]="0.0.0.0";
+if (servidor.InitServer(ip, 12000) < 0) {
+	printf("No se puede iniciar el servidor\n");
+	exit(1);
 }
-fifo_coord=open("/tmp/coordenadasFIFO", O_WRONLY);
-if (fifo_coord<0){
-perror("No puede abrirse el FIFO de coordenadas");
-exit(1);
+//espera bloqueado a que se conecte un cliente
+conexion = servidor.Accept();
+//lo primero que envia el cliente es su nombre (100 bytes)
+char nombre[100]={0};
+if (conexion.Receive(nombre, sizeof(nombre)) < 0) {
+	printf("No se ha recibido el nombre del cliente\n");
+	exit(1);
 }
-//tuberia de teclas (la crea el cliente)
-fifo_teclas=open("/tmp/teclasFIFO", O_RDONLY);
-if(fifo_teclas<0) {
-perror("No puede abrirse el FIFO de teclas");
-exit(1);
-}
+printf("Se ha conectado el cliente: %s\n", nombre);
 pthread_create(&thid1, NULL, hilo_comandos, this);
 }
