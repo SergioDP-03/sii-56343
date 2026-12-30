@@ -1,51 +1,67 @@
-# Sistemas Informáticos Industriales
-SERGIOOOOOOO
-![UPM](https://img.shields.io/badge/UPM-ETSIDI-red)
-![Curso](https://img.shields.io/badge/Curso-2026--2027-blue)
-![Lenguaje](https://img.shields.io/badge/C-Programming-00599C?logo=c)
-![Linux](https://img.shields.io/badge/Linux-Ubuntu-E95420?logo=ubuntu)
-![Git](https://img.shields.io/badge/Git-Version%20Control-F05032?logo=git)
+# Tenis distribuido en C++ y Linux
 
-Material docente de la asignatura **Sistemas Informáticos Industriales** de la **Escuela Técnica Superior de Ingeniería y Diseño Industrial (ETSIDI)** de la **Universidad Politécnica de Madrid (UPM)**.
+Juego de tenis para dos jugadores con arquitectura cliente-servidor. El servidor calcula la partida y cada cliente la muestra en su ventana, comunicados por sockets TCP. Un proceso aparte registra los puntos y un bot puede jugar en lugar de una persona.
 
----
+Lo desarrollé en las prácticas de **Sistemas Informáticos Industriales** (ETSIDI, Universidad Politécnica de Madrid, curso 2026-2027), a partir del código base de la asignatura.
 
-## 📖 Descripción
+## Arquitectura
 
-Este repositorio contiene el material utilizado en las prácticas de la asignatura **Sistemas Informáticos Industriales**, incluyendo los guiones y el código de inicio.
+```mermaid
+flowchart LR
+    C1[Cliente 1] <-->|Socket TCP| S[Servidor]
+    C2[Cliente 2] <-->|Socket TCP| S
+    S -->|FIFO| L[Logger]
+    B[Bot] <-->|Memoria compartida| C1
+```
+| Programa | Qué hace |
+|---|---|
+| `servidor` | Mueve la pelota y las raquetas, lleva el marcador y envía el estado a los clientes |
+| `cliente` | Dibuja la partida con OpenGL/GLUT y envía las teclas al servidor |
+| `logger` | Muestra cada punto que recibe por una tubería con nombre |
+| `bot` | Lee la posición de la pelota y decide hacia dónde mover la raqueta |
 
-El objetivo de la asignatura es introducir en el desarrollo de aplicaciones para sistemas informáticos industriales, haciendo especial énfasis en el uso del lenguaje C y del sistema operativo Linux.
+## Qué implementé
 
----
-##Funcionalidades implementadas
--Practica1: movimiento de la esfera y de las raquetas
--Practica2: +Nuevo programa logger, crea tuberia con nombre '/tmp/loggerFIFO', la abre en lectura e imprime por pantalla lo que recibe.
-+El juego tenis abre la tuberia en escritura y envia un mensaje cada vez que un jugador anota un punto
-+Cuando alguno de los 2 jugadores llega a 3 puntos, tenis termina y el logger termina detras
-*El logger siempre debe lanzarse antes del tenis:
-./workspace/build/logger ->Terminal 1
-./workspace/build/tenis ->Terminal 2 
-## 📚 Wiki
+- **Sockets TCP:** el servidor admite dos jugadores, asigna una raqueta a cada uno y rechaza al resto.
+- **Hilos (pthreads):** un hilo acepta conexiones y otro atiende las teclas de cada jugador, para que la partida no se detenga mientras espera.
+- **Mutex:** protege la lista de conexiones, que usan a la vez el juego y el hilo que acepta jugadores.
+- **FIFO:** envía cada punto del servidor al logger.
+- **Memoria compartida (`mmap`):** el cliente y el bot intercambian la posición de la pelota, la raqueta y la acción.
 
-La documentación detallada de cada una de las prácticas se encuentra en la Wiki del repositorio.
+## Cómo ejecutarlo
 
-➡️ **Acceso a la Wiki:**  
-https://github.com/raquelcedazo/sistemas-informaticos-industriales/wiki
+Necesitas Linux, CMake, un compilador de C++ y FreeGLUT. En Ubuntu:
 
----
+```bash
+sudo apt install build-essential cmake freeglut3-dev
+git clone https://github.com/SergioDP-03/sii-56343.git
+cd sii-56343/workspace
+mkdir -p build && cd build
+cmake .. && make
+```
 
-## 🎓 Profesorado
+Abre cada programa en una terminal, en este orden:
 
-Asignatura impartida por el **Departamento de Ingeniería Eléctrica, Electrónica, Automática y Física Aplicada** de la **Universidad Politécnica de Madrid**:
+```bash
+./logger      # primero: crea la FIFO
+./servidor
+./cliente     # jugador 1
+./cliente     # jugador 2
+./bot         # opcional
+```
 
-- **Raquel Cedazo** *(coordinadora de las prácticas)*
-- **David Álvarez**
-- **Imanol Izcara**
+Cada cliente pide un nombre y se conecta al servidor en `127.0.0.1:12000`. El jugador 1 usa `W` y `S`; el jugador 2 puede usar `O` y `L`. Gana quien llega antes a 3 puntos.
 
----
+## Evolución
 
-## 🤝 Contribuciones
+| Etiqueta | Contenido |
+|---|---|
+| `v1.1` | Movimiento de la pelota y las raquetas |
+| `v2.1` | Logger con FIFO |
+| `v3.1` | Bot con memoria compartida |
+| `v4.1` | Separación en cliente y servidor, con hilos |
+| `v5.1` | Sockets TCP y partida de dos jugadores |
 
-Este repositorio tiene finalidad exclusivamente docente.
+## Créditos
 
-Si detectas algún error o tienes alguna sugerencia de mejora, puedes comunicarlo al profesorado de la asignatura.
+Código base y guiones: [Sistemas Informáticos Industriales](https://github.com/raquelcedazo/sistemas-informaticos-industriales), de Raquel Cedazo y el profesorado de la asignatura (ETSIDI-UPM).
